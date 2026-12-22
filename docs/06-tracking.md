@@ -29,12 +29,14 @@
 | `case_view`          | Caso aberto                                                    | `caso_id`, `setor`                                                      | sim                         |
 | `whatsapp_click`     | Clique num link wa.me (`/br/`)                                 | `pagina`                                                                | sim (falta o link no site)  |
 | `language_switch`    | Mudança de idioma                                              | `de`, `para`                                                            | sim                         |
+| `ai_referral`        | Página de entrada vinda de um assistente de IA                 | `plataforma`, `tipo_pagina`, `pagina_id`, `idioma`                      | sim                         |
 
 ## Atribuição
 
 - Com consentimento: cookie próprio `yw_ft` (90 dias) com página de entrada, referrer, UTMs, `gclid` e `li_fat_id` da primeira visita (`src/lib/analytics/attribution.ts`).
 - Sem consentimento: o formulário envia só a página atual e o referrer.
 - Tudo segue em campos escondidos para o CRM (`yw_landing_page`, `utm_*`…). O CRM guarda a primeira e a última origem e passa-as para a oportunidade.
+- Visitas vindas de IAs: `src/lib/analytics/ai-referrer.ts` reconhece pelo referrer ou pelo `utm_source` o ChatGPT, Perplexity, Claude, Gemini, Copilot, DeepSeek, Meta AI, Grok, Mistral e You.com. A plataforma (só o nome, nunca o URL) vai no evento `ai_referral`, no `origem_ia` do `generate_lead` e no campo `yw_ai_source` do CRM. Plataforma nova: acrescentar o domínio em `AI_PLATFORMS` e um caso em `tests/unit/ai-referrer.test.ts`.
 - Sinais para a pontuação (`yw_pricing_viewed`, `yw_cases_viewed`) vivem no `sessionStorage` e só são escritos nas páginas de preços e de casos.
 
 ## Configuração do GTM
@@ -43,7 +45,7 @@
 2. Etiqueta de configuração do GA4 **sem** page_view automático. O `page_view` do GA4 dispara no evento `page_context`, com `tipo_pagina`, `pagina_id` e `idioma`. Nas definições do fluxo de dados, desligar "Alterações de página com base em eventos do histórico do browser" para não contar a mesma vista duas vezes (o site navega no cliente).
 3. Etiquetas de evento para os restantes eventos da tabela.
 4. Eventos-chave (conversões): `generate_lead`, `meeting_booked`, `contact_click` e `whatsapp_click`. `contact_click` e `whatsapp_click` são contactos diretos que não passam pelo formulário; sem eles, as páginas que geram chamadas parecem não converter.
-5. Dimensões personalizadas (âmbito de evento): `tipo_pagina`, `pagina_id`, `idioma`, `cta_id`, `posicao`, `modelo`, `intencao`, `mercado`, `faixa_pontuacao`, `canal`, `pergunta`, `campos`, `metrica`, `classificacao`. Métrica personalizada: `valor`.
+5. Dimensões personalizadas (âmbito de evento): `tipo_pagina`, `pagina_id`, `idioma`, `cta_id`, `posicao`, `modelo`, `intencao`, `mercado`, `faixa_pontuacao`, `canal`, `pergunta`, `campos`, `metrica`, `classificacao`, `plataforma`, `origem_ia`. Métrica personalizada: `valor`.
 6. Valor do lead para o Google Ads (decisão comercial pendente): no GTM, mapear `faixa_pontuacao` para um valor (ex.: 50+ → valor de uma oportunidade média) e enviá-lo com `generate_lead`. Permite licitar por valor em vez de por número de leads.
 7. Ligar o Search Console ao GA4 (consultas → página de entrada).
 8. Verificar cada evento no modo de pré-visualização antes de dar a tarefa como feita.
@@ -86,16 +88,17 @@ Funil no Clarity: entrada orgânica → `cta_click` → `form_start` → `form_s
 
 O site existe para transformar pesquisa orgânica em oportunidades. Cada pergunta tem a sua fonte e uma ação esperada.
 
-| Pergunta                                                         | Fonte                                                                     | Ação quando a resposta aparece                                            |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Que tipos de página orgânica geram leads qualificados?           | GA4: `page_context` de entrada × `generate_lead` × `faixa_pontuacao`; CRM | Investir conteúdo nos tipos que convertem; rever os que só trazem tráfego |
-| Que consultas trazem visitas que convertem?                      | Search Console ligado ao GA4                                              | Novas páginas e secções para as consultas com intenção comercial          |
-| As páginas programáticas (serviços, tecnologias) trazem procura? | GA4 por `tipo_pagina` e `pagina_id`                                       | Acrescentar dados próprios ou passar a `noindex` (docs/03)                |
-| Até onde se lê uma página de modelo antes de sair?               | Clarity: mapa de scroll                                                   | Subir provas e CTA para antes do ponto de abandono                        |
-| Que CTAs funcionam e em que posição?                             | GA4: `cta_click` por `cta_id` e `posicao`                                 | Retirar CTAs sem cliques; repetir o padrão dos que funcionam              |
-| Onde se perde o formulário?                                      | GA4: `form_start` → `form_step`; Clarity: segmento de abandono            | Simplificar o passo com mais perdas                                       |
-| Há cliques em coisas que não são links?                          | Clarity: dead clicks e rage clicks                                        | Tornar clicável ou mudar o desenho                                        |
-| A performance real está dentro das metas (docs/07)?              | GA4: `web_vitals`, percentil 75 por `tipo_pagina`                         | Corrigir o tipo de página que falha antes de produzir mais conteúdo       |
+| Pergunta                                                         | Fonte                                                                                                   | Ação quando a resposta aparece                                                           |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Que tipos de página orgânica geram leads qualificados?           | GA4: `page_context` de entrada × `generate_lead` × `faixa_pontuacao`; CRM                               | Investir conteúdo nos tipos que convertem; rever os que só trazem tráfego                |
+| Que consultas trazem visitas que convertem?                      | Search Console ligado ao GA4                                                                            | Novas páginas e secções para as consultas com intenção comercial                         |
+| As páginas programáticas (serviços, tecnologias) trazem procura? | GA4 por `tipo_pagina` e `pagina_id`                                                                     | Acrescentar dados próprios ou passar a `noindex` (docs/03)                               |
+| Até onde se lê uma página de modelo antes de sair?               | Clarity: mapa de scroll                                                                                 | Subir provas e CTA para antes do ponto de abandono                                       |
+| Que CTAs funcionam e em que posição?                             | GA4: `cta_click` por `cta_id` e `posicao`                                                               | Retirar CTAs sem cliques; repetir o padrão dos que funcionam                             |
+| Onde se perde o formulário?                                      | GA4: `form_start` → `form_step`; Clarity: segmento de abandono                                          | Simplificar o passo com mais perdas                                                      |
+| Há cliques em coisas que não são links?                          | Clarity: dead clicks e rage clicks                                                                      | Tornar clicável ou mudar o desenho                                                       |
+| Os assistentes de IA recomendam a empresa, e para quê?           | GA4: `ai_referral` por `plataforma` e `pagina_id`; `generate_lead` com `origem_ia`; CRM: `yw_ai_source` | Reforçar as páginas que as IAs citam; criar respostas para as perguntas que trazem leads |
+| A performance real está dentro das metas (docs/07)?              | GA4: `web_vitals`, percentil 75 por `tipo_pagina`                                                       | Corrigir o tipo de página que falha antes de produzir mais conteúdo                      |
 
 ### Ritual
 

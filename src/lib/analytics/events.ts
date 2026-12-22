@@ -31,7 +31,14 @@ export type AnalyticsEvents = {
     faixa_pontuacao: string;
     /** CTA que levou ao formulário (último clicado na sessão) ou o próprio formulário. */
     cta_id?: string;
+    /** Assistente de IA que trouxe a primeira visita (chatgpt, perplexity…), se houver. */
+    origem_ia?: string;
   };
+  /**
+   * Visita que chegou de um assistente de IA (referrer ou utm_source), uma vez por carga
+   * de página. plataforma = chatgpt | perplexity | claude | gemini | copilot | … (ai-referrer.ts).
+   */
+  ai_referral: { plataforma: string; tipo_pagina: string; idioma: string; pagina_id?: string };
   /** Validação falhou (no browser ou no servidor). campos = nomes dos campos, nunca valores. */
   form_error: { form_id: string; passo: number; campos: string };
   /** Clique em email ou telefone: também é um contacto comercial. canal = email | telefone. */

@@ -106,7 +106,7 @@ export default async function LocaleLayout({
           privacyHref={pathFor(locale, { kind: 'privacy' }) ?? undefined}
         />
         <RouteAnalytics locale={locale} />
-        <JsonLd data={[organizationLd(), websiteLd(locale)]} />
+        <JsonLd data={[organizationLd(locale), websiteLd(locale)]} />
       </body>
     </html>
   );

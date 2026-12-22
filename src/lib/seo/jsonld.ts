@@ -1,7 +1,9 @@
 import { absoluteUrl, site } from '@/config/site';
+import { publishedModels, publishedServices } from '@/content';
 import type { FaqItem } from '@/content/schema';
 import type { Locale } from '@/lib/i18n/locales';
-import { localeConfig } from '@/lib/i18n/locales';
+import { localeConfig, localize } from '@/lib/i18n/locales';
+import { pathFor } from '@/lib/routing';
 
 /**
  * Dados estruturados (schema.org) em JSON-LD. Regras:
@@ -13,34 +15,91 @@ type JsonLd = Record<string, unknown>;
 
 const ORG_ID = () => absoluteUrl('/#organization');
 
-const isPending = (v: string) => !v || v.startsWith('[');
+const isPending = (v: string | null | undefined): boolean => !v || v.startsWith('[');
 const LANGUAGES = { PT: 'Portuguese', BR: 'Portuguese', US: 'English' } as const;
+const COUNTRIES = { PT: 'Portugal', BR: 'Brazil', US: 'United States' } as const;
 
 /** Contactos comerciais por mercado; os pendentes ([…]) ficam de fora. */
 function contactPoints(): JsonLd[] {
+  return site.markets.flatMap((market) => {
+    const { phone, email } = site.contacts[market];
+    if (isPending(phone) && isPending(email)) return [];
+    return [
+      {
+        '@type': 'ContactPoint',
+        contactType: 'sales',
+        ...(isPending(phone) ? {} : { telephone: phone }),
+        ...(isPending(email) ? {} : { email }),
+        areaServed: market,
+        availableLanguage: LANGUAGES[market],
+      },
+    ];
+  });
+}
+
+/** Moradas por mercado, só as confirmadas. */
+function addresses(): JsonLd[] {
   return site.markets
-    .map((m) => ({ market: m, phone: site.contacts[m].phone }))
-    .filter(({ phone }) => !isPending(phone))
-    .map(({ market, phone }) => ({
-      '@type': 'ContactPoint',
-      telephone: phone,
-      contactType: 'sales',
-      areaServed: market,
-      availableLanguage: LANGUAGES[market],
+    .filter((m) => !isPending(site.contacts[m].address))
+    .map((m) => ({
+      '@type': 'PostalAddress',
+      streetAddress: site.contacts[m].address,
+      addressCountry: m,
     }));
 }
 
-export function organizationLd(): JsonLd {
+/** Modelos e serviços publicados no idioma, com o URL da página de cada um. */
+function offerCatalog(locale: Locale): JsonLd | null {
+  const offer = (name: string, path: string | null) =>
+    path
+      ? { '@type': 'Offer', itemOffered: { '@type': 'Service', name, url: absoluteUrl(path) } }
+      : null;
+  const items = [
+    ...publishedModels(locale).map((m) =>
+      // O nome do modelo ("Contrate") só faz sentido no site; a palavra-chave diz o que é.
+      offer(localize(m.keyword, locale), pathFor(locale, { kind: 'model', id: m.id })),
+    ),
+    ...publishedServices(locale).map((s) =>
+      offer(localize(s.name, locale), pathFor(locale, { kind: 'service', id: s.id })),
+    ),
+  ].filter((x) => x !== null);
+  if (items.length === 0) return null;
+  return { '@type': 'OfferCatalog', name: site.name, itemListElement: items };
+}
+
+/**
+ * Entidade da empresa, a mesma em todas as páginas (@id fixo). Ajuda os motores de
+ * pesquisa e os assistentes de IA a ligar o site, o LinkedIn e o que a empresa faz.
+ * Campos pendentes em config/site.ts ficam de fora até serem confirmados.
+ */
+export function organizationLd(locale: Locale): JsonLd {
   const contacts = contactPoints();
+  const address = addresses();
+  const catalog = offerCatalog(locale);
+  const tagline = localize(site.tagline, locale);
+  const sameAs = Object.values(site.social).filter((url) => !isPending(url));
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     '@id': ORG_ID(),
     name: site.name,
+    ...(isPending(site.legalName) ? {} : { legalName: site.legalName }),
     url: absoluteUrl('/'),
-    logo: absoluteUrl(site.logo),
-    sameAs: [site.social.linkedin],
-    areaServed: ['PT', 'BR', 'US'],
+    logo: { '@type': 'ImageObject', url: absoluteUrl(site.logo) },
+    slogan: tagline,
+    description: tagline,
+    ...(sameAs.length ? { sameAs } : {}),
+    areaServed: site.markets.map((m) => ({ '@type': 'Country', name: COUNTRIES[m] })),
+    knowsLanguage: ['pt-PT', 'pt-BR', 'en'],
+    ...(catalog
+      ? {
+          hasOfferCatalog: catalog,
+          knowsAbout: (catalog.itemListElement as { itemOffered: { name: string } }[]).map(
+            (o) => o.itemOffered.name,
+          ),
+        }
+      : {}),
+    ...(address.length ? { address: address.length === 1 ? address[0] : address } : {}),
     ...(contacts.length ? { contactPoint: contacts } : {}),
     ...(site.foundingYear ? { foundingDate: String(site.foundingYear) } : {}),
   };

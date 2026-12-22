@@ -1,3 +1,4 @@
+import { aiPlatform } from './ai-referrer';
 import { FIRST_TOUCH_COOKIE } from './consent';
 
 /**
@@ -15,6 +16,8 @@ export type FirstTouch = {
   utmContent?: string;
   gclid?: string;
   liFatId?: string;
+  /** Assistente de IA que trouxe a visita (chatgpt, perplexity…), ver ai-referrer.ts. */
+  aiSource?: string;
 };
 
 const MAX_AGE = 60 * 60 * 24 * 90;
@@ -42,14 +45,23 @@ function readCookie(name: string): string | undefined {
     .join('=');
 }
 
+/** Visita atual: página, referrer, UTMs e, se vier de um assistente de IA, a plataforma. */
+function currentTouch(): FirstTouch {
+  const utm = readUtm(location.search);
+  const referrer = document.referrer || undefined;
+  const aiSource = aiPlatform(referrer, utm.utmSource);
+  return {
+    landingPage: location.pathname,
+    referrer,
+    ...utm,
+    ...(aiSource ? { aiSource } : {}),
+  };
+}
+
 /** Chamar só depois de haver consentimento de análise. */
 export function rememberFirstTouch(): void {
   if (readCookie(FIRST_TOUCH_COOKIE)) return;
-  const ft: FirstTouch = {
-    landingPage: location.pathname,
-    referrer: document.referrer || undefined,
-    ...readUtm(location.search),
-  };
+  const ft = currentTouch();
   document.cookie = `${FIRST_TOUCH_COOKIE}=${encodeURIComponent(JSON.stringify(ft))}; Max-Age=${MAX_AGE}; Path=/; SameSite=Lax; Secure`;
 }
 
@@ -66,11 +78,7 @@ export function getAttribution(
     }
   }
   return {
-    ...(ft ?? {
-      landingPage: location.pathname,
-      referrer: document.referrer || undefined,
-      ...readUtm(location.search),
-    }),
+    ...(ft ?? currentTouch()),
     conversionPage: location.pathname,
     ctaId,
   };

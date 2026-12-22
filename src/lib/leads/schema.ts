@@ -32,6 +32,8 @@ export const Attribution = z.object({
   utmContent: optionalText(200),
   gclid: optionalText(200),
   liFatId: optionalText(200),
+  /** Assistente de IA de origem (chatgpt, perplexity…); só o nome da plataforma. */
+  aiSource: optionalText(50),
 });
 
 export const Signals = z.object({

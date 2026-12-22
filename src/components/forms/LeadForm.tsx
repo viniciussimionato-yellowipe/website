@@ -238,6 +238,7 @@ export function LeadForm({
         idioma: locale,
         faixa_pontuacao: body.band ?? 'unknown',
         cta_id: sourceCta,
+        ...(payload.attribution.aiSource ? { origem_ia: payload.attribution.aiSource } : {}),
       });
       if (body.next === 'calendar' && body.meetingUrl) {
         setMeetingUrl(body.meetingUrl);

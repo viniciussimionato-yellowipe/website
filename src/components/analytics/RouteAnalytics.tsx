@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { useReportWebVitals } from 'next/web-vitals';
 import { useEffect } from 'react';
+import { aiPlatform } from '@/lib/analytics/ai-referrer';
 import { track } from '@/lib/analytics/events';
 
 /**
@@ -61,8 +62,15 @@ export function RouteAnalytics({ locale }: { locale: string }) {
 
   useEffect(() => {
     const page = currentPage();
+    const isLanding = landing === null;
     landing ??= page;
     track('page_context', { ...page, idioma: locale });
+    // O referrer só diz de onde veio a primeira página; as navegações seguintes são internas.
+    if (isLanding) {
+      const utmSource = new URLSearchParams(location.search).get('utm_source') ?? undefined;
+      const plataforma = aiPlatform(document.referrer, utmSource);
+      if (plataforma) track('ai_referral', { plataforma, ...page, idioma: locale });
+    }
   }, [pathname, locale]);
 
   useEffect(() => {

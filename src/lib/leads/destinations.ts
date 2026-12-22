@@ -84,6 +84,7 @@ export async function deliverToCrm(
       ['utm_content', a.utmContent],
       ['yw_gclid', a.gclid],
       ['yw_li_fat_id', a.liFatId],
+      ['yw_ai_source', a.aiSource],
     ];
 
     const body = {
